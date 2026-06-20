@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Ambiente / segredos
+.env
+
+# Caches de ferramentas
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# Cobertura
+.coverage
+coverage.xml
+htmlcov/

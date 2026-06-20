@@ -1,0 +1,115 @@
+# pyproject.toml canônico do blueprint.
+# Política de versões: ver CLAUDE.md §1.
+#   - As `dependencies` declaram apenas o PISO (>=). O `uv.lock` (versionado)
+#     congela a resolução exata para builds reproduzíveis — por isso, em uma
+#     APLICAÇÃO, não se põe teto de versão aqui (CLAUDE.md §1.2/§1.3).
+#   - Antes de elevar qualquer piso, confirme a última estável na fonte e a
+#     compatibilidade (CLAUDE.md §1.1). Nunca use pré-releases em produção.
+
+[project]
+name = "app"                       # renomeie para o seu projeto
+version = "0.1.0"
+description = ""
+authors = [
+    { name = "Casaccia", email = "eltoncasaccia@gmail.com" },
+]
+readme = "README.md"
+requires-python = ">=3.13"         # sem teto em aplicação (CLAUDE.md §1.3)
+dependencies = [
+    "fastapi[standard]>=0.137",
+    "pydantic-settings>=2.5",
+    "sqlalchemy>=2.0.43",
+    "asyncpg>=0.30",
+    "alembic>=1.13",
+    "redis>=5",
+    "httpx2>=2.4",                 # sucessor do httpx, mantido pela Pydantic
+]
+
+# Add-ons opcionais (instale por projeto, conforme a necessidade):
+#   Observabilidade : uv add logfire langfuse
+#   Dados           : uv add polars duckdb
+#   IA / Agentes    : uv add openai pydantic-ai langgraph
+
+[dependency-groups]                # PEP 735
+dev = [
+    "pytest>=9.1",
+    "pytest-asyncio>=1.0",
+    "pytest-cov>=7.1",
+    "ruff>=0.15",
+    "mypy>=1.13",
+    "taskipy>=1.14",
+    "pre-commit>=4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]             # ajuste se renomear o pacote
+
+# ----------------------------------------------------------------------------
+# Lint + format (Ruff) — CLAUDE.md §2 "Configuração de lint/format"
+# ----------------------------------------------------------------------------
+[tool.ruff]
+line-length = 79
+target-version = "py313"           # acompanha requires-python
+extend-exclude = ["migrations"]    # não lintar código gerado pelo Alembic
+
+[tool.ruff.lint]
+preview = false                    # apenas regras estáveis (reprodutibilidade)
+# F/E/W = pyflakes+pycodestyle · I = isort · PL = pylint · PT = pytest-style
+# ASYNC = pitfalls de async (essencial neste blueprint) · B = bugbear
+# UP = pyupgrade · RUF = regras do próprio Ruff
+select = ["F", "E", "W", "I", "PL", "PT", "ASYNC", "B", "UP", "RUF"]
+
+[tool.ruff.format]
+preview = false
+quote-style = "single"
+
+# ----------------------------------------------------------------------------
+# Type checking (mypy) — obrigatório (CLAUDE.md §3, §14)
+# ----------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["migrations/"]
+
+# ----------------------------------------------------------------------------
+# Testes (pytest)
+# ----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]               # layout src/ (CLAUDE.md §4)
+asyncio_mode = "auto"              # pytest-asyncio: não exige marcar cada teste
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["*/migrations/*"]
+
+# ----------------------------------------------------------------------------
+# Atalhos de tarefa (taskipy). Hooks pre_*/post_* encadeiam etapas.
+#   task test  ->  pre: lint + typecheck  ->  pytest  ->  post: coverage html
+# ----------------------------------------------------------------------------
+[tool.taskipy.tasks]
+format = "ruff format"
+pre_format = "ruff check --fix"
+lint = "ruff check"
+pre_lint = "task format"
+typecheck = "mypy src"
+check = "task lint && task typecheck"
+run = "fastapi dev src/app/main.py"
+run_host = "task run --host 0.0.0.0"
+test = "pytest -s -x --cov=src --cov-report=term-missing -vv"
+pre_test = "task check"
+post_test = "coverage html"
+# Ciclo de vida da stack (Docker Compose). Ver CLAUDE.md §13 "Ciclo de vida".
+up = "docker compose up -d"            # sobe a stack em background
+down = "docker compose down"           # derruba a stack (graceful)
+ps = "docker compose ps"               # status dos serviços
+logs = "docker compose logs -f"        # acompanha logs
+# Banco de dados.
+migrate = "alembic upgrade head"       # aplica migrations pendentes
+reset = "python scripts/reset_db.py"   # DESTRUTIVO: exige --yes + ENV de dev
+post_reset = "task migrate"            # só roda se o reset for confirmado/ok
